@@ -59,7 +59,7 @@ resource "aws_route_table_association" "public" {
 # セキュリティグループ（ALB用）
 resource "aws_security_group" "alb" {
   name        = "${var.project_name}-${var.environment}-alb-sg"
-  description = "ALBへのHTTPアクセスを許可"
+  description = "Allow HTTP inbound traffic to ALB"
   vpc_id      = aws_vpc.main.id
 
   ingress {
@@ -82,7 +82,7 @@ resource "aws_security_group" "alb" {
 # セキュリティグループ（ECSタスク用）
 resource "aws_security_group" "ecs_tasks" {
   name        = "${var.project_name}-${var.environment}-ecs-tasks-sg"
-  description = "ALBからの8501番ポートのみ許可"
+  description = "Allow port 8501 from ALB only"
   vpc_id      = aws_vpc.main.id
 
   ingress {
