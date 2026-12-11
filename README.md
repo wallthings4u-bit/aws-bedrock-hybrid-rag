@@ -26,20 +26,22 @@ flowchart LR
         UI_Out -->|回答確認・再生| User_Out(["👤 使用者"]):::user
     end
 
-    %% 【2段目（真ん中）】② 質問フロー：クエリルーターによる3種S3への振り分け検索
-    subgraph Row2 ["② 質問フロー：クエリルーターによる対象S3の自動選択・検索"]
+    %% 【2段目（真ん中）】② 質問フロー：ID/PW認証・クエリルーターによる3種S3への振り分け検索
+    subgraph Row2 ["② 質問フロー：利用者認証・クエリルーターによる対象S3の自動選択・検索"]
         direction LR
-        User_In(["👤 使用者"]):::user -->|質問入力| UI_In["💻 Streamlit UI<br/>app/"]:::user
+        User_In(["👤 使用者"]):::user -->|ID/PWログイン| Auth_U["🔐 利用者認証<br/>auth.py / .env"]:::core
+        Auth_U -->|質問入力| UI_In["💻 Streamlit UI<br/>app/"]:::user
         UI_In -->|意図解析| Router["🧭 クエリルーター<br/>query_router.py"]:::core
         Router -->|数値・集計| S3_Struct_Q[("🗄️ 構造化S3<br/>Excel / CSV")]:::store
         Router -->|規程・手順| S3_Text_Q[("🗄️ 文章ベクトルS3<br/>Word / PDF")]:::store
         Router -->|図表・写真| S3_Img_Q[("🗄️ 画像S3<br/>抽出図表・メディア")]:::store
     end
 
-    %% 【1段目（一番上）】① 管理者フロー：ファイル配置・3種S3への自動振り分け格納
-    subgraph Row1 ["① 管理者フロー：ナレッジ配置・種類別の自動振り分け格納"]
+    %% 【1段目（一番上）】① 管理者フロー：管理者認証・ファイル配置・3種S3への自動振り分け格納
+    subgraph Row1 ["① 管理者フロー：管理者認証・ナレッジ配置・種類別の自動振り分け格納"]
         direction LR
-        Admin(["🛠️ 管理者"]):::admin -->|ファイル配置| Folder[("📂 共有フォルダ<br/>data/documents/")]:::admin
+        Admin(["🛠️ 管理者"]):::admin -->|管理者ID/PW| Auth_A["🔐 管理者認証<br/>auth.py / .env"]:::core
+        Auth_A -->|ファイル配置| Folder[("📂 共有フォルダ<br/>data/documents/")]:::admin
         Folder -->|一括読込| Ingest["📥 取込・抽出パイプライン<br/>ingest_pipeline.py"]:::core
         Ingest -->|表データ| S3_Struct_In[("🗄️ 構造化S3<br/>Excel / CSV")]:::store
         Ingest -->|文章チャンク| S3_Text_In[("🗄️ 文章ベクトルS3<br/>Word / PDF")]:::store
@@ -55,6 +57,12 @@ flowchart LR
    使用者が Streamlit UI から質問を入力すると、`query_router.py` が質問文を分析し、`structured`（数値・集計検索）、`unstructured`（規程・マニュアル検索）、`hybrid`（横断検索）のいずれかに自動ルーティングします。
 3. **統合推論とマルチモーダル回答・音声合成（回答フロー）**
    `hybrid_engine.py` がベクトル検索とキーワードスコアを組み合わせて根拠データを抽出し、Amazon Bedrock（Claude）が自然な日本語回答を生成します。関連する図表画像がある場合は画面上に並べて表示し、希望に応じて Amazon Polly で音声合成（MP3）してブラウザ上で再生できます。
+
+## 📊 アプリケーション画面イメージ
+
+### Streamlit チャット・ハイブリッド検索画面（規程抽出＆構造化集計）
+
+![社内AIヘルプデスク チャット画面](docs/images/streamlit_app_demo.png)
 
 
 ## 2. 技術スタック
@@ -87,23 +95,136 @@ flowchart LR
 
 ```text
 .
-├── .github/workflows/ci.yml        # GitHub Actions (Ruff・Pytest・tfsec 自動検証CI)
+├── .github/
+│   └── workflows/
+│       └── ci.yml                  # GitHub Actions (Ruff・Pytest・tfsec 自動検証CI)
 ├── app/                            # Streamlit Webアプリケーション層
 │   ├── main.py                     # メインチャット画面・音声/画像マルチモーダル表示
 │   ├── auth.py                     # 一般利用者・管理者の2段階パスワード認証
 │   ├── admin_sidebar.py            # 管理者用ナレッジ一括取り込みサイドバー
 │   └── response_builder.py         # Bedrock回答生成およびローカル自動集計代替処理
 ├── src/                            # コアロジック・AWS連携層
-│   ├── config.py                   # AWSリージョン・モデルID・チャンク設定の一元管理
-│   ├── aws/                        # Amazon S3 保存・Amazon Polly 音声合成
-│   ├── bedrock/                    # Claude回答生成・Titanベクトル化・Vision画像解析
-│   ├── extractors/                 # Excel/CSV表抽出・Word/PDFテキスト＆画像抽出・分割
-│   ├── rag/                        # クエリルーター・取り込みパイプライン・FAISS統合検索
-│   └── scripts/                    # 検証用サンプル社内データ4種（Excel/CSV/Word/PDF）生成
+│   ├── config.py                   # .env読み込み・AWSリソース名・モデルID・検索設定管理
+│   ├── aws/
+│   │   ├── polly_speech.py         # Amazon Polly による日本語MP3音声合成
+│   │   └── s3_storage.py           # Amazon S3 への原本・抽出画像・インデックス保存
+│   ├── bedrock/
+│   │   ├── embedder.py             # Titan Embeddings によるテキストベクトル化
+│   │   ├── generator.py            # Claude による根拠付き日本語回答生成
+│   │   └── vision.py               # Claude Vision によるドキュメント内画像の解析・解説化
+│   ├── extractors/
+│   │   ├── chunker.py              # オーバーラップ付きテキストチャンク分割
+│   │   ├── docx_extractor.py       # Word (.docx) からの本文・表・埋め込み画像抽出
+│   │   ├── pdf_extractor.py        # PDF (.pdf) からのページテキスト・埋め込み画像抽出
+│   │   └── table_extractor.py      # Excel (.xlsx) / CSV からの集計用レコード抽出
+│   ├── rag/
+│   │   ├── hybrid_engine.py        # FAISSベクトル検索＋キーワードスコア統合検索エンジン
+│   │   ├── ingest_pipeline.py      # 共有フォルダ・アップロードファイルの一括取り込み窓口
+│   │   ├── query_router.py         # LLM判定とルールベース判定を統合するクエリルーター
+│   │   ├── router_rules.py         # ルーティング用キーワード辞書・LLMプロンプト定義
+│   │   ├── rule_based_router.py    # キーワード一致による高速検索ルート判定ロジック
+│   │   ├── structured_ingestor.py  # Excel / CSV の構造化データ登録処理
+│   │   └── unstructured_ingestor.py # Word / PDF の文章・画像データ登録処理
+│   └── scripts/
+│       ├── deploy_ecr.sh           # ECRへのDockerイメージ自動ビルド＆プッシュ用スクリプト
+│       ├── generate_sample_data.py # 検証用サンプル社内データ4種の一括生成エントリー
+│       ├── sample_structured.py    # サンプル Excel・CSV データ生成モジュール
+│       └── sample_unstructured.py  # サンプル Word・PDF（図表入り）データ生成モジュール│
 ├── terraform/                      # AWSインフラ定義 (IaC: VPC/ALB/ECS/ECR/S3/IAM)
-├── tests/                          # Pytest 単体テスト一式（ルーター・取込・認証/回答生成）
+├── tests/                          # Pytest 単体テスト一式
+│   ├── test_app_logic.py           # ID/PW認証およびAI回答・フォールバックの単体テスト
+│   ├── test_ingestor.py            # チャンク分割および取り込みパイプラインの単体テスト
+│   └── test_query_router.py        # クエリルーターの意図分類・フォールバック単体テスト
+├── .env.example                    # 会社運用用 ID・パスワード・AWS設定テンプレート
 ├── Dockerfile                      # ECS Fargate 実行用コンテナ定義
 ├── requirements.txt                # 本番実行用 Python 依存パッケージ
 └── README.md                       # プロジェクト概要・アーキテクチャ・手順書
 ```
+
+## 5. 🚀 使用方法
+
+### 0. 前提条件（必要環境）
+
+実行環境に合わせて、以下のツールがインストールされていることを前提としています。
+
+- **ローカルデモのみ試す場合**
+  - Python 3.12 以上
+- **AWS 本番環境へデプロイする場合（上記に加えて必要）**
+  - Terraform 1.9 以上
+  - Docker（イメージビルド・プッシュ用）
+  - AWS CLI（有効な認証情報・IAM権限が設定済みであること）
+
+---
+
+### 1. ローカル環境での動作確認（AWS課金なし・デモモード対応）
+
+AWS環境を構築しなくても、手元のPC環境と内蔵の自動代替処理（フォールバック）を使って、ログイン認証・ファイル取り込み・検索・回答生成まで一連の画面動作をすぐに試すことができます。
+
+**① 初回セットアップと検証用サンプルデータの生成**
+
+仮想環境を作成してパッケージを導入し、検証用の社内サンプルデータ4種（Excel / CSV / Word / PDF）を `data/documents/` に生成します。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m src.scripts.generate_sample_data
+```
+
+**② 認証設定ファイル（`.env`）の作成と Streamlit アプリの起動**
+
+テンプレートファイル（`.env.example`）をコピーして `.env` を作成し、社内利用者用・管理者用の ID とパスワードを設定して起動します（`.env` は `.gitignore` 対象のため Git には登録されません）。
+
+```bash
+cp .env.example .env
+streamlit run app/main.py
+```
+
+起動後、ブラウザで `http://localhost:8501` にアクセスし、`.env` に設定した利用者ID（`APP_USER_ID`）とパスワード（`APP_PASSWORD`）でログインします。左サイドバーの「管理者ログイン」に管理者ID（`ADMIN_USER_ID`）とパスワード（`ADMIN_PASSWORD`）を入力すると、`data/documents/` 内のサンプルファイル一括取り込みを実行できます。
+
+---
+
+### 2. AWS 本番環境への構築・デプロイ（Terraform & ECR）
+
+自社AWS環境（VPC / ALB / ECS on Fargate / S3 / Bedrock / Polly）へデプロイする手順です。
+
+**① Terraform によるインフラ構築**
+
+```bash
+cd terraform
+terraform init
+terraform plan
+terraform apply
+```
+
+構築完了後に出力される `ecr_repository_url` と `app_url` を次の手順で使用します。
+
+**② Docker イメージのビルドと Amazon ECR へのプッシュ**
+
+プロジェクトルートに戻り、デプロイ用スクリプトを実行して ECR へのログイン・イメージビルド・プッシュを一括で行います。
+
+```bash
+cd ..
+bash src/scripts/deploy_ecr.sh
+```
+
+**③ アプリへのアクセス確認**
+
+Terraform が出力した `app_url` を表示し、ブラウザで開いて利用を開始します。
+
+```bash
+terraform -chdir=terraform output -raw app_url
+```
+
+---
+
+### 3. リソースの停止・削除方法（コスト管理）
+
+検証終了後は、不要なAWS課金を防ぐため以下のいずれかで停止・削除してください。S3バケットやECRリポジトリにデータが残っていても、エラーにならず中身ごと一括削除できる設定を組み込んでいます。
+
+- **完全削除（推奨）**：すべてのAWSリソースをまとめて削除します。
+  ```bash
+  terraform -chdir=terraform destroy
+  ```
+- **一時停止（コンテナ課金のみ停止）**：AWSマネジメントコンソールまたはCLIから、ECSサービスの希望タスク数を `0` に変更してコンテナのみ停止します。
 

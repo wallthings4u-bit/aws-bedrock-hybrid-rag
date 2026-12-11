@@ -1,20 +1,19 @@
 # ==============================================================================
 # ファイル名: tests/test_app_logic.py
-# 概要: パスワード検証ロジック（auth.py）およびAI回答生成・フォールバック（response_builder.py）の単体テスト
+# 概要: ID・パスワード検証ロジック（auth.py）およびAI回答生成・フォールバック（response_builder.py）の単体テスト
 # ==============================================================================
 
 from unittest.mock import MagicMock
-from app.auth import _verify_password
+from app.auth import verify_credentials
 from app.response_builder import build_ai_response
 
-
-def test_verify_password_matches_and_rejects() -> None:
-    # 正しいパスワードのみ True を返し、空文字や不一致パスワードは False を返すことを確認
-    assert _verify_password("secret-pass-123", "secret-pass-123") is True
-    assert _verify_password("wrong-pass", "secret-pass-123") is False
-    assert _verify_password("", "secret-pass-123") is False
-    assert _verify_password("secret-pass-123", "") is False
-
+def test_verify_credentials_matches_and_rejects() -> None:
+    # 正しいID・パスワードのペアのみ True を返し、不一致や空文字は False を返すことを確認
+    assert verify_credentials("staff01", "secret-pass-123", "staff01", "secret-pass-123") is True
+    assert verify_credentials("wrong-id", "secret-pass-123", "staff01", "secret-pass-123") is False
+    assert verify_credentials("staff01", "wrong-pass", "staff01", "secret-pass-123") is False
+    assert verify_credentials("", "secret-pass-123", "staff01", "secret-pass-123") is False
+    assert verify_credentials("staff01", "", "staff01", "secret-pass-123") is False
 
 def test_build_ai_response_empty_search_results() -> None:
     # 検索結果が0件の場合、該当なしメッセージを返すことを確認
@@ -27,7 +26,6 @@ def test_build_ai_response_empty_search_results() -> None:
     )
     assert "見つかりませんでした" in answer
     mock_generator.generate_answer.assert_not_called()
-
 
 def test_build_ai_response_uses_bedrock_when_available() -> None:
     # Bedrockが正常な回答を返した場合、そのまま回答として採用されることを確認
@@ -42,7 +40,6 @@ def test_build_ai_response_uses_bedrock_when_available() -> None:
         history=[]
     )
     assert answer == "有給休暇は入社6ヶ月後に10日付与されます。"
-
 
 def test_build_ai_response_fallback_structured_count() -> None:
     # Bedrock未接続（例外発生）時でも、検索結果の該当行を自動集計して回答できることを確認
@@ -64,7 +61,6 @@ def test_build_ai_response_fallback_structured_count() -> None:
     assert "2名（件）" in answer
     assert "山田太郎" in answer
     assert "佐藤花子" in answer
-
 
 def test_build_ai_response_fallback_table_cell() -> None:
     # Bedrock未接続時でも、パイプ区切りの表データから申請期限を抽出できることを確認

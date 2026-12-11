@@ -1,11 +1,15 @@
 # ==========================================
 # アプリケーション設定管理モジュール
 # ==========================================
-# 環境変数およびデフォルト値を読み込み、AWSリソース名や
+# .env ファイルおよび環境変数を読み込み、AWSリソース名や
 # Amazon BedrockのモデルID、RAG検索パラメータを一元管理します。
 
 import os
 from dataclasses import dataclass
+from dotenv import load_dotenv
+
+# プロジェクトルートの .env ファイルが存在する場合は自動で環境変数へ読み込む
+load_dotenv()
 
 # アプリケーション全体で共有する不変（イミュータブル）な設定クラス
 @dataclass(frozen=True)
