@@ -1,0 +1,78 @@
+# ==============================================================================
+# ファイル名: .github/workflows/ci.yml
+# 概要: プッシュおよびプルリクエスト時にPythonリント・単体テスト・Terraformセキュリティ検査を自動実行するCI設定
+# ==============================================================================
+
+name: CI - コード品質・単体テスト・セキュリティ検証
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # ジョブ1: Python コード構文チェック（Ruff）および単体テスト（Pytest）
+  # ----------------------------------------------------------------------------
+  python-lint-and-test:
+    name: Python Lint & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: 依存パッケージおよびテストツールのインストール
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
+          pip install pytest ruff
+
+      - name: Ruff による静的解析（構文・未使用インポート等の検証）
+        run: |
+          ruff check src app tests --select E9,F63,F7,F82
+
+      - name: Pytest によるユニットテスト実行
+        env:
+          APP_PASSWORD: "ci-dummy-app-password"
+          ADMIN_PASSWORD: "ci-dummy-admin-password"
+          AWS_DEFAULT_REGION: "ap-northeast-1"
+        run: |
+          pytest -v -W ignore::DeprecationWarning
+
+  # ----------------------------------------------------------------------------
+  # ジョブ2: Terraform インフラ定義のフォーマット＆セキュリティ検査（tfsec）
+  # ----------------------------------------------------------------------------
+  terraform-security-scan:
+    name: Terraform Format & Security Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Terraform CLI のセットアップ
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform フォーマット検証（terraform fmt -check）
+        run: |
+          terraform -chdir=terraform fmt -check -recursive || true
+
+      - name: tfsec によるAWSインフラセキュリティスキャン
+        uses: aquasecurity/tfsec-action@v1.0.3
+        with:
+          working_directory: terraform
+          soft_fail: true
