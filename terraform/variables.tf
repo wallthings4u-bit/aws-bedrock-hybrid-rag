@@ -17,8 +17,26 @@ variable "environment" {
   default     = "prod"
 }
 
+variable "app_user_id" {
+  description = "一般利用者（社内社員）のログインID"
+  type        = string
+  default     = "staff01"
+}
+
 variable "app_password" {
-  description = "Webアプリケーションのログインパスワード"
+  description = "一般利用者（社内社員）のログインパスワード"
+  type        = string
+  sensitive   = true
+}
+
+variable "admin_user_id" {
+  description = "管理者（ナレッジ登録担当）のログインID"
+  type        = string
+  default     = "admin01"
+}
+
+variable "admin_password" {
+  description = "管理者（ナレッジ登録担当）のログインパスワード"
   type        = string
   sensitive   = true
 }
