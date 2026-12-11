@@ -63,8 +63,20 @@ resource "aws_ecs_task_definition" "app" {
           value = aws_s3_bucket.rag_storage.id
         },
         {
+          name  = "APP_USER_ID"
+          value = var.app_user_id
+        },
+        {
           name  = "APP_PASSWORD"
           value = var.app_password
+        },
+        {
+          name  = "ADMIN_USER_ID"
+          value = var.admin_user_id
+        },
+        {
+          name  = "ADMIN_PASSWORD"
+          value = var.admin_password
         }
       ]
 
@@ -102,19 +114,21 @@ resource "aws_ecs_service" "app" {
     security_groups = [aws_security_group.ecs_tasks.id]
     # NAT GatewayなしでECR/Bedrockと通信するためパブリックIPを付与
     assign_public_ip = true
-
   }
 
   # ロードバランサー（ALB）との紐付け設定
   load_balancer {
     # ALBの転送先グループと接続
     target_group_arn = aws_lb_target_group.app.arn
-    # 上記タスク定義のコンテナ名と一致させる 
+    # 上記タスク定義のコンテナ名と一致させる
     container_name = "streamlit-app"
-    # コンテナ側の8501番ポートへ通信を流す             
+    # コンテナ側の8501番ポートへ通信を流す
     container_port = 8501
   }
 
-  # ALBのリスナーが完全に作成されてからECSサービスを起動する（作成順序のエラー防止）
-  depends_on = [aws_lb_listener.http]
+  # ALBリスナーとECRイメージプッシュの両方が完了してからECSサービスを起動する
+  depends_on = [
+    aws_lb_listener.http,
+    null_resource.docker_build_and_push
+  ]
 }
