@@ -60,3 +60,4 @@ extracted_images/
 .idea/
 .DS_Store
 Thumbs.db
+data/
