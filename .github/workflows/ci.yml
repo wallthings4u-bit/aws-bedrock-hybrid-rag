@@ -45,7 +45,9 @@ jobs:
 
       - name: Pytest によるユニットテスト実行
         env:
+          APP_USER_ID: "ci-user"
           APP_PASSWORD: "ci-dummy-app-password"
+          ADMIN_USER_ID: "ci-admin"
           ADMIN_PASSWORD: "ci-dummy-admin-password"
           AWS_DEFAULT_REGION: "ap-northeast-1"
         run: |

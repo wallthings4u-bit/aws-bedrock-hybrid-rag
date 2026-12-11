@@ -5,6 +5,9 @@
 # --- Web UI フレームワーク ---
 streamlit==1.41.1
 
+# --- 環境変数・.env設定ファイル読み込み ---
+python-dotenv==1.0.1
+
 # --- AWS SDK（Bedrock / Polly / S3 連携） ---
 boto3==1.35.90
 
