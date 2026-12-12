@@ -127,9 +127,11 @@ flowchart LR
 │   │   └── unstructured_ingestor.py # Word / PDF の文章・画像データ登録処理
 │   └── scripts/
 │       ├── deploy_ecr.sh           # ECRへのDockerイメージ自動ビルド＆プッシュ用スクリプト
+│       ├── deploy_prod.sh          # .env連携による本番環境一括デプロイスクリプト
+│       ├── destroy_prod.sh         # .env連携によるAWS全リソース完全削除スクリプト
 │       ├── generate_sample_data.py # 検証用サンプル社内データ4種の一括生成エントリー
 │       ├── sample_structured.py    # サンプル Excel・CSV データ生成モジュール
-│       └── sample_unstructured.py  # サンプル Word・PDF（図表入り）データ生成モジュール│
+│       └── sample_unstructured.py  # サンプル Word・PDF（図表入り）データ生成モジュール
 ├── terraform/                      # AWSインフラ定義 (IaC: VPC/ALB/ECS/ECR/S3/IAM)
 ├── tests/                          # Pytest 単体テスト一式
 │   ├── test_app_logic.py           # ID/PW認証およびAI回答・フォールバックの単体テスト
@@ -170,61 +172,41 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python -m src.scripts.generate_sample_data
 ```
+### 2. AWS 本番環境への構築・デプロイ（一括デプロイスクリプト）
 
-**② 認証設定ファイル（`.env`）の作成と Streamlit アプリの起動**
+**① インフラ構築・アプリの起動（管理者作業）**
 
-テンプレートファイル（`.env.example`）をコピーして `.env` を作成し、社内利用者用・管理者用の ID とパスワードを設定して起動します（`.env` は `.gitignore` 対象のため Git には登録されません）。
-
-```bash
-cp .env.example .env
-streamlit run app/main.py
-```
-
-起動後、ブラウザで `http://localhost:8501` にアクセスし、`.env` に設定した利用者ID（`APP_USER_ID`）とパスワード（`APP_PASSWORD`）でログインします。左サイドバーの「管理者ログイン」に管理者ID（`ADMIN_USER_ID`）とパスワード（`ADMIN_PASSWORD`）を入力すると、`data/documents/` 内のサンプルファイル一括取り込みを実行できます。
-
----
-
-### 2. AWS 本番環境への構築・デプロイ（Terraform & ECR）
-
-自社AWS環境（VPC / ALB / ECS on Fargate / S3 / Bedrock / Polly）へデプロイする手順です。
-
-**① Terraform によるインフラ構築**
+あらかじめ `.env` にID・パスワードを設定した状態でデプロイ用スクリプトを実行すると、AWSインフラの構築・コンテナビルド・ECRプッシュ・ECS起動が一括で完了します。
 
 ```bash
-cd terraform
-terraform init
-terraform plan
-terraform apply
+bash src/scripts/deploy_prod.sh
 ```
 
-構築完了後に出力される `ecr_repository_url` と `app_url` を次の手順で使用します。
+**② 公開URLの確認（管理者作業）**
 
-**② Docker イメージのビルドと Amazon ECR へのプッシュ**
-
-プロジェクトルートに戻り、デプロイ用スクリプトを実行して ECR へのログイン・イメージビルド・プッシュを一括で行います。
-
-```bash
-cd ..
-bash src/scripts/deploy_ecr.sh
-```
-
-**③ アプリへのアクセス確認**
-
-Terraform が出力した `app_url` を表示し、ブラウザで開いて利用を開始します。
+すでに稼働している環境のアクセスURLを確認したい場合は、ターミナルで以下のコマンドを実行して出力します。
 
 ```bash
 terraform -chdir=terraform output -raw app_url
 ```
 
----
+出力された URL（`http://〜.elb.amazonaws.com`）と、`.env` に設定した利用者ID・パスワードを利用メンバーへ共有します。
+
+**③ ダッシュボードへのアクセス・ログイン方法（利用メンバー向け）**
+
+管理者から共有された情報を使って、社内メンバーは手元のブラウザからすぐに利用できます。
+
+1. **アクセス**：ブラウザ（Chrome / Edge 等）のアドレスバーに、共有された URL（`http://〜`）を入力して開きます。
+2. **利用者ログイン**：ログイン画面が表示されたら、共有された利用者ID（`APP_USER_ID`）とパスワード（`APP_PASSWORD`）を入力してログインします。
+3. **初期データの登録（初回のみ）**：管理者が左サイドバーの「管理者ログイン」に管理者ID（`ADMIN_USER_ID`）とパスワード（`ADMIN_PASSWORD`）を入力し、ナレッジデータ（サンプルデータ4種または社内ファイル）を取り込むと質問・検索が可能になります。
 
 ### 3. リソースの停止・削除方法（コスト管理）
 
-検証終了後は、不要なAWS課金を防ぐため以下のいずれかで停止・削除してください。S3バケットやECRリポジトリにデータが残っていても、エラーにならず中身ごと一括削除できる設定を組み込んでいます。
+利用後は不要なAWS課金を防ぐため、削除用スクリプトで全リソースをまとめて削除してください。S3やECRにデータが残っていても中身ごと一括削除できます。
 
-- **完全削除（推奨）**：すべてのAWSリソースをまとめて削除します。
+- **完全削除（推奨）**：`.env` を読み込んでAWS上の全リソースを削除します。
   ```bash
-  terraform -chdir=terraform destroy
+  bash src/scripts/destroy_prod.sh
   ```
-- **一時停止（コンテナ課金のみ停止）**：AWSマネジメントコンソールまたはCLIから、ECSサービスの希望タスク数を `0` に変更してコンテナのみ停止します。
+- **一時停止（コンテナ課金のみ停止）**：AWSマネジメントコンソールやCLIから、ECSサービスのタスク数を `0` に変更します。
 
