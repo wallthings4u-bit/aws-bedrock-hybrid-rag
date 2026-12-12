@@ -32,12 +32,17 @@ RUN pip install --no-cache-dir -r requirements.txt
 # セキュリティ対策：非rootユーザー（appuser）の作成
 RUN useradd -m -u 1000 appuser
 
-# アプリケーションソースコードのコピーと所有権付与
+# アプリケーションソースコードのコピーとデータ保存用ディレクトリの作成・所有権付与
 COPY --chown=appuser:appuser src/ ./src/
 COPY --chown=appuser:appuser app/ ./app/
+RUN mkdir -p /app/data/documents /app/data/faiss_index \
+    && chown -R appuser:appuser /app
 
 # 実行ユーザーを非rootへ切り替え
 USER appuser
+
+# コンテナ内で検証用サンプル社内データ4種を事前生成（共有フォルダ一括取り込み用）
+RUN python -m src.scripts.generate_sample_data
 
 # Streamlitのデフォルトポートを公開
 EXPOSE 8501

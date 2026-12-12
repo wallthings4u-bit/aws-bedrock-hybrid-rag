@@ -19,10 +19,10 @@ class AppConfig:
     s3_bucket_name: str = os.getenv("S3_BUCKET_NAME", "")
 
     # --- Amazon Bedrock モデルID設定 ---
-    # テキスト生成・画像解析（マルチモーダル）用モデル（Claude 3.5 Sonnet v2）
+    # テキスト生成・画像解析（マルチモーダル）用モデル（JP Anthropic Claude Sonnet 4.6）
     llm_model_id: str = os.getenv(
         "BEDROCK_LLM_MODEL_ID",
-        "apac.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        "jp.anthropic.claude-sonnet-4-6",
     )
     # テキストベクトル化（Embedding）用モデル（Titan Text Embeddings V2）
     embed_model_id: str = os.getenv(
