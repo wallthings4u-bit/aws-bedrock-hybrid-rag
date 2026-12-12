@@ -132,13 +132,25 @@ flowchart LR
 │       ├── generate_sample_data.py # 検証用サンプル社内データ4種の一括生成エントリー
 │       ├── sample_structured.py    # サンプル Excel・CSV データ生成モジュール
 │       └── sample_unstructured.py  # サンプル Word・PDF（図表入り）データ生成モジュール
-├── terraform/                      # AWSインフラ定義 (IaC: VPC/ALB/ECS/ECR/S3/IAM)
+├── terraform/                      # AWSインフラ定義 (VPC/ALB/ECS/ECR/S3/IAM)
+│   ├── alb.tf                      # ALB・リスナー・ターゲットグループ定義
+│   ├── ecr.tf                      # ECRリポジトリ・イメージビルド連携
+│   ├── ecs.tf                      # ECSクラスター・Fargateタスク定義
+│   ├── iam.tf                      # タスクロール・最小権限IAMポリシー
+│   ├── main.tf                     # プロバイダー・共通設定
+│   ├── network.tf                  # VPC・サブネット・SG定義
+│   ├── outputs.tf                  # 公開URL (app_url) 等の出力定義
+│   ├── s3.tf                       # 原本・抽出画像・インデックス用S3
+│   └── variables.tf                # 認証情報・リージョン等の入力変数
 ├── tests/                          # Pytest 単体テスト一式
 │   ├── test_app_logic.py           # ID/PW認証およびAI回答・フォールバックの単体テスト
 │   ├── test_ingestor.py            # チャンク分割および取り込みパイプラインの単体テスト
 │   └── test_query_router.py        # クエリルーターの意図分類・フォールバック単体テスト
 ├── .env.example                    # 会社運用用 ID・パスワード・AWS設定テンプレート
+├── .gitignore                      # Git管理対象外（.env・.venv等）の除外設定
 ├── Dockerfile                      # ECS Fargate 実行用コンテナ定義
+├── .dockerignore                   # Dockerビルド時の不要ファイル除外設定
+├── requirements-dev.txt            # 開発・テスト・Lint用 Python 依存パッケージ
 ├── requirements.txt                # 本番実行用 Python 依存パッケージ
 └── README.md                       # プロジェクト概要・アーキテクチャ・手順書
 ```
@@ -172,33 +184,37 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python -m src.scripts.generate_sample_data
 ```
-### 2. AWS 本番環境への構築・デプロイ（一括デプロイスクリプト）
+### 2. AWS 本番環境構築（管理者・利用者手順）
 
-**① インフラ構築・アプリの起動（管理者作業）**
+**① 環境変数の準備と起動（構築担当）**
 
-あらかじめ `.env` にID・パスワードを設定した状態でデプロイ用スクリプトを実行すると、AWSインフラの構築・コンテナビルド・ECRプッシュ・ECS起動が一括で完了します。
+ローカル検証を省く場合は、先に設定雛形をコピーし、利用者・管理者の各認証値を記入してください。
+
+```bash
+cp .env.example .env
+```
+
+記入が終わったら、一括スクリプトでインフラ作成からコンテナ稼働まで実行します。
 
 ```bash
 bash src/scripts/deploy_prod.sh
 ```
 
-**② 公開URLの確認（管理者作業）**
+**② アクセス先アドレスの取得（構築担当）**
 
-すでに稼働している環境のアクセスURLを確認したい場合は、ターミナルで以下のコマンドを実行して出力します。
+稼働中環境のアドレスを調べたいときは、手元の端末で次を実行します。
 
 ```bash
 terraform -chdir=terraform output -raw app_url
 ```
 
-出力された URL（`http://〜.elb.amazonaws.com`）と、`.env` に設定した利用者ID・パスワードを利用メンバーへ共有します。
+表示されたアドレスと一般向けの認証情報を、利用するメンバーへ伝えます。
 
-**③ ダッシュボードへのアクセス・ログイン方法（利用メンバー向け）**
+**③ 画面を開く手順（利用メンバー）**
 
-管理者から共有された情報を使って、社内メンバーは手元のブラウザからすぐに利用できます。
-
-1. **アクセス**：ブラウザ（Chrome / Edge 等）のアドレスバーに、共有された URL（`http://〜`）を入力して開きます。
-2. **利用者ログイン**：ログイン画面が表示されたら、共有された利用者ID（`APP_USER_ID`）とパスワード（`APP_PASSWORD`）を入力してログインします。
-3. **初期データの登録（初回のみ）**：管理者が左サイドバーの「管理者ログイン」に管理者ID（`ADMIN_USER_ID`）とパスワード（`ADMIN_PASSWORD`）を入力し、ナレッジデータ（サンプルデータ4種または社内ファイル）を取り込むと質問・検索が可能になります。
+1. ブラウザ上部の入力欄へ、共有されたアドレスを入れて開きます。
+2. 一般向けのID・パスワードで画面へ入ります。
+3. 使い始めのみ、管理担当が左メニューから管理者認証を行い、初期文書を登録します。
 
 ### 3. リソースの停止・削除方法（コスト管理）
 
